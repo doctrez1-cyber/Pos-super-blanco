@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b69b8" />
   <title>POS Súper Banco Inmobiliario - GOLDCARD</title>
-  <link id="pwa-manifest" rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22POS%20S%C3%BAper%20Banco%20Inmobiliario%22%2C%22short_name%22%3A%22POS%20GOLDCARD%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f172a%22%2C%22theme_color%22%3A%22%230b69b8%22%7D" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <style>
@@ -169,7 +169,6 @@
       </div>
     </header>
 
-    <!-- Barra superior compacta de 6 saldos -->
     <section id="balances-strip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2"></section>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -270,14 +269,12 @@
     </div>
   </div>
 
-  <!-- Toast -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
     <div class="bg-slate-900 border border-slate-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-semibold">
       <span id="toast-msg">Operación realizada</span>
     </div>
   </div>
 
-  <!-- Modal Nueva Partida -->
   <div id="modal-new-game" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between">
@@ -313,7 +310,6 @@
     </div>
   </div>
 
-  <!-- Modal Sesiones -->
   <div id="modal-sessions" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between">
@@ -325,7 +321,6 @@
     </div>
   </div>
 
-  <!-- Modal Sobregiro -->
   <div id="modal-overdraft" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-rose-500/70 rounded-3xl w-full max-w-sm p-5 shadow-2xl flex flex-col gap-3 text-center">
       <div class="text-3xl">⚠️</div>
@@ -338,7 +333,6 @@
     </div>
   </div>
 
-  <!-- Modal Renombrar -->
   <div id="modal-rename" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-5 shadow-2xl flex flex-col gap-3">
       <h3 class="text-base font-bold text-white">Renombrar Tarjeta</h3>
@@ -350,7 +344,6 @@
     </div>
   </div>
 
-  <!-- Modal Cámara -->
   <div id="modal-camera" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-4 shadow-2xl flex flex-col gap-3">
       <div class="flex items-center justify-between">
@@ -364,6 +357,7 @@
         </div>
       </div>
       <p id="camera-status" class="text-xs text-slate-300 text-center">Centra la tarjeta dentro del recuadro</p>
+      <div id="camera-fallback" class="hidden grid grid-cols-3 gap-1.5"></div>
       <div class="flex gap-2">
         <button onclick="closeCameraModal()" class="flex-1 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold text-sm">Cerrar</button>
         <button onclick="detectCardColorFromCamera()" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm">Detectar</button>
@@ -397,6 +391,8 @@
     let resetConfirmTimer = null;
     let audioCtx = null;
     let cameraStream = null;
+    let cameraCanvas = null;
+    let cameraCtx = null;
 
     function escapeHtml(str) {
       return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
@@ -829,39 +825,92 @@
       closeModal('modal-rename');
     }
 
+    function renderCameraFallback() {
+      const box = document.getElementById('camera-fallback');
+      box.innerHTML = getActiveCards().map(c => `
+        <button type="button" onclick="closeCameraModal(); onCardClick('${c.id}'); showToast('Tarjeta seleccionada: ${escapeHtml(c.colorName)}');" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-xs font-semibold flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full" style="background:${c.dotColor}"></span>
+          <span class="truncate">${escapeHtml(c.colorName)}</span>
+        </button>
+      `).join('');
+      box.classList.remove('hidden');
+    }
+
     async function openCameraModal() {
       openModal('modal-camera');
+      document.getElementById('camera-fallback').classList.add('hidden');
       document.getElementById('camera-status').textContent = 'Iniciando cámara...';
       try {
-        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        document.getElementById('camera-video').srcObject = cameraStream;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('NO_MEDIA');
+        }
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        const video = document.getElementById('camera-video');
+        video.srcObject = cameraStream;
+        await video.play();
         document.getElementById('camera-status').textContent = 'Centra la tarjeta y pulsa Detectar';
       } catch (_) {
-        document.getElementById('camera-status').textContent = 'No se pudo acceder a la cámara (usa HTTPS o selecciona el color)';
+        document.getElementById('camera-status').textContent = 'Cámara no disponible: elige el color manualmente';
+        renderCameraFallback();
       }
     }
 
     function closeCameraModal() {
       if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+      const video = document.getElementById('camera-video');
+      if (video) video.srcObject = null;
       closeModal('modal-camera');
     }
 
     function detectCardColorFromCamera() {
       const video = document.getElementById('camera-video');
-      if (!video.videoWidth) return;
-      const canvas = document.createElement('canvas');
-      canvas.width = 64; canvas.height = 64;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 20, 20, 24, 24, 0, 0, 64, 64);
-      const d = ctx.getImageData(0, 0, 64, 64).data;
+      const statusEl = document.getElementById('camera-status');
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        statusEl.textContent = 'Espera 1 segundo a que cargue la imagen de la cámara';
+        return;
+      }
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const boxSize = Math.max(24, Math.min(vw, vh) * 0.24);
+      const sx = (vw - boxSize) / 2;
+      const sy = (vh - boxSize) / 2;
+
+      if (!cameraCanvas) {
+        cameraCanvas = document.createElement('canvas');
+        cameraCanvas.width = 48;
+        cameraCanvas.height = 48;
+        cameraCtx = cameraCanvas.getContext('2d', { willReadFrequently: true });
+      }
+
+      cameraCtx.clearRect(0, 0, 48, 48);
+      cameraCtx.drawImage(video, sx, sy, boxSize, boxSize, 0, 0, 48, 48);
+      const d = cameraCtx.getImageData(0, 0, 48, 48).data;
+
       let r = 0, g = 0, b = 0, n = 0;
-      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+      for (let i = 0; i < d.length; i += 4) {
+        const pr = d[i], pg = d[i + 1], pb = d[i + 2];
+        const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+        if (lum > 20 && lum < 245) { r += pr; g += pg; b += pb; n++; }
+      }
+
+      if (n < 40) {
+        statusEl.textContent = 'Poca luz o reflejo. Acerca la tarjeta y reintenta';
+        renderCameraFallback();
+        return;
+      }
+
       r /= n; g /= n; b /= n;
-      let best = DEFAULT_CARDS[0], bestDist = Infinity;
-      DEFAULT_CARDS.forEach(c => {
+      const candidates = getActiveCards();
+      let best = candidates[0] || DEFAULT_CARDS[0], bestDist = Infinity;
+      candidates.forEach(c => {
         const dist = Math.hypot(r - c.rgb[0], g - c.rgb[1], b - c.rgb[2]);
         if (dist < bestDist) { bestDist = dist; best = c; }
       });
+
       closeCameraModal();
       onCardClick(best.id);
       showToast(`Tarjeta detectada: ${best.colorName}`);
